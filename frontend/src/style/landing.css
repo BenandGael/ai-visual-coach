@@ -1,0 +1,217 @@
+.landing-page {
+    overflow-x: hidden;
+    overflow-y: auto;
+    display: block;
+    height: auto;
+    min-height: 100vh;
+}
+
+.landing-page .navbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 20px;
+    background: rgba(19, 19, 20, 0.8);
+    backdrop-filter: blur(10px);
+    position: fixed;
+    width: 100%;
+    top: 0;
+    z-index: 100;
+    box-sizing: border-box;
+}
+
+.logo {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    font-size: 1.5rem;
+    color: #fff;
+    text-decoration: none;
+}
+
+.landing-page .nav-links {
+    display: flex;
+    gap: 25px;
+    align-items: center;
+}
+
+.landing-page .nav-links a {
+    text-decoration: none;
+    color: #c4c7c5;
+    font-weight: 500;
+    transition: color 0.3s;
+}
+
+.landing-page .nav-links a:hover {
+    color: #fff;
+}
+
+.landing-page .hero {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 0 10%;
+    overflow: hidden;
+    flex-direction: column;
+    text-align: center;
+    padding-top: 100px;
+}
+
+.landing-page .hero-content {
+    z-index: 2;
+    max-width: 600px;
+}
+
+.landing-page .hero h1 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 4rem;
+    line-height: 1.1;
+    margin-bottom: 20px;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .landing-page .hero h1 {
+        font-size: 2.5rem;
+    }
+}
+
+.landing-page .gradient-text {
+    background: linear-gradient(90deg, #a8c7fa, #d2e3fc, #c4eed0);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.landing-page .hero p {
+    font-size: 1.25rem;
+    color: #c4c7c5;
+    margin-bottom: 40px;
+    line-height: 1.6;
+}
+
+.landing-page .cta-group {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+}
+
+.landing-page .hero-visual {
+    position: absolute;
+    top: 50%;
+    right: 10%;
+    transform: translateY(-50%);
+    width: 400px;
+    height: 400px;
+    z-index: 1;
+    pointer-events: none;
+}
+
+@media (max-width: 768px) {
+    .landing-page .hero-visual {
+        position: relative;
+        right: auto;
+        margin-top: 50px;
+    }
+}
+
+.landing-page .visual-circle {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+}
+
+.landing-page .circle-1 {
+    width: 300px;
+    height: 300px;
+    background: rgba(76, 141, 246, 0.2);
+    top: 0;
+    right: 0;
+    animation: float 6s ease-in-out infinite;
+}
+
+.landing-page .circle-2 {
+    width: 250px;
+    height: 250px;
+    background: rgba(168, 199, 250, 0.15);
+    bottom: 0;
+    left: 0;
+    animation: float 8s ease-in-out infinite reverse;
+}
+
+@keyframes float {
+    0% {
+        transform: translate(0, 0);
+    }
+
+    50% {
+        transform: translate(-20px, 20px);
+    }
+
+    100% {
+        transform: translate(0, 0);
+    }
+}
+
+.landing-page .features {
+    padding: 100px 10%;
+    background: #1f1f1f;
+}
+
+.landing-page .section-header {
+    text-align: center;
+    margin-bottom: 60px;
+}
+
+.landing-page .section-header h2 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 2.5rem;
+    margin-bottom: 10px;
+}
+
+.landing-page .section-header p {
+    color: #c4c7c5;
+    font-size: 1.2rem;
+}
+
+.landing-page .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 30px;
+}
+
+.landing-page .feature-card {
+    background: #2b2c2d;
+    padding: 30px;
+    border-radius: 16px;
+    border: 1px solid #444746;
+    transition: transform 0.3s;
+}
+
+.landing-page .feature-card:hover {
+    transform: translateY(-5px);
+}
+
+.landing-page .feature-card .icon {
+    font-size: 2.5rem;
+    margin-bottom: 20px;
+}
+
+.landing-page .feature-card h3 {
+    font-size: 1.5rem;
+    margin-bottom: 10px;
+}
+
+.landing-page .feature-card p {
+    color: #c4c7c5;
+    line-height: 1.5;
+}
+
+.landing-page .footer {
+    text-align: center;
+    padding: 40px;
+    color: #8e918f;
+    font-size: 0.9rem;
+    border-top: 1px solid #444746;
+}

@@ -1,0 +1,10 @@
+flask
+gunicorn
+google-genai>=0.3.0
+flask-cors
+manim
+pydantic
+psycopg2-binary
+SQLAlchemy
+werkzeug
+flask-sock

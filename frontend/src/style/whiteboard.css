@@ -1,0 +1,223 @@
+.whiteboard-viewport {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    justify-content: center;
+}
+
+.whiteboard-scaler {
+    width: 1920px;
+    flex-shrink: 0;
+}
+
+.whiteboard-main {
+    width: 1920px;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    position: relative;
+    padding-top: 100px;
+}
+
+.whiteboard-canvas {
+    display: block;
+    background: transparent;
+    border: none;
+    outline: none;
+}
+
+#whiteboard {
+    background: #1e1f20;
+    cursor: crosshair;
+    touch-action: pan-y;
+    width: 100%;
+}
+
+.visual-block {
+    width: 70%;
+    margin: 4px auto;
+    background: #000;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    position: relative;
+    flex-shrink: 0;
+}
+
+.visual-block+.visual-block {
+    margin-top: 0;
+}
+
+.visual-display-area {
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    background: #000;
+}
+
+.visual-overlay-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 5;
+    pointer-events: auto;
+    background: transparent;
+}
+
+.visual-block video,
+.visual-block .graph-mount,
+.visual-block .text-mount,
+.visual-block img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+}
+
+.text-mount {
+    padding: 30px;
+    color: #e3e3e3;
+    font-size: 1.65rem;
+    line-height: 1.6;
+    font-family: 'Inter', sans-serif;
+    background: #1e1f20;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.text-mount h1,
+.text-mount h2,
+.text-mount h3 {
+    color: #a8c7fa;
+    margin-top: 0;
+    font-family: 'Outfit', sans-serif;
+}
+
+.text-mount code {
+    background: rgba(255, 255, 255, 0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: monospace;
+}
+
+.visual-block.text-block {
+    background: transparent;
+    box-shadow: none;
+    margin: 2px 0;
+    /* Align left/full width interaction */
+    width: 100%;
+    /* Full width as requested */
+    max-width: 100%;
+}
+
+.visual-block.text-block .visual-block-header {
+    display: none;
+}
+
+.visual-block.text-block .visual-display-area {
+    aspect-ratio: auto;
+    background: transparent;
+}
+
+.visual-block.text-block .text-mount {
+    background: transparent;
+    padding: 10px 50px;
+    /* Added horizontal padding for readability */
+}
+
+.text-mount p {
+    margin-bottom: 1.2rem;
+}
+
+.visual-block-header {
+    padding: 12px 20px;
+    background: rgba(255, 255, 255, 0.05);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.visual-block-title {
+    font-size: 1.275rem;
+    color: #a8c7fa;
+    font-weight: 500;
+    font-family: 'Outfit', sans-serif;
+}
+
+.katex {
+    font-size: 1.1em !important;
+}
+
+.katex-display {
+    margin: 1.5em 0 !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 10px 0;
+}
+
+.text-mount table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1rem 0;
+    font-size: 1.35rem;
+    border: 1px solid var(--border-color);
+}
+
+.text-mount th,
+.text-mount td {
+    border: 1px solid var(--border-color);
+    padding: 8px 12px;
+    text-align: left;
+}
+
+.text-mount th {
+    background: rgba(168, 199, 250, 0.1);
+    color: #a8c7fa;
+    font-weight: 600;
+}
+
+.text-mount tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+/* Typing Effect Styles */
+.cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.25em;
+    background: #a8c7fa;
+    margin-left: 2px;
+    vertical-align: middle;
+    animation: blink 0.7s infinite;
+}
+
+@keyframes blink {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0;
+    }
+}
+
+.typing-indicator {
+    animation: pulse-text 2s infinite ease-in-out;
+}
+
+@keyframes pulse-text {
+
+    0%,
+    100% {
+        opacity: 0.4;
+    }
+
+    50% {
+        opacity: 0.8;
+    }
+}
+

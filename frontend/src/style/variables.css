@@ -1,0 +1,12 @@
+:root {
+    --bg-color: #131314;
+    --sidebar-bg: #1e1f20;
+    --user-msg-bg: #2b2c2d;
+    --ai-msg-bg: transparent;
+    --text-primary: #e3e3e3;
+    --text-secondary: #c4c7c5;
+    --accent-color: #a8c7fa;
+    --input-bg: #1e1f20;
+    --border-color: #444746;
+    --hover-bg: #2b2d2e;
+}

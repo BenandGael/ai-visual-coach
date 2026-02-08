@@ -1,0 +1,118 @@
+[
+    {
+        "category": "Agentic AI",
+        "courses": [
+            {
+                "id": "ai-upskilling",
+                "title": "Agentic AI Upskilling",
+                "description": "Master AI agents & workflows",
+                "gradient": "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                "tag": "🚀 Essential",
+                "author": "@ai_academy"
+            },
+            {
+                "id": "ai-multi-agent",
+                "title": "AI Multi-Agent Systems",
+                "description": "Orchestrating complex tasks",
+                "gradient": "linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%)",
+                "tag": "🤖 Advanced",
+                "author": "@auto_gen"
+            },
+            {
+                "id": "rag-arch",
+                "title": "RAG Architectures",
+                "description": "Building specialized AI knowledge",
+                "gradient": "linear-gradient(135deg, #6a11cb 0%, #2575fc 100%)",
+                "tag": "📚 Practical",
+                "author": "@vector_db"
+            }
+        ]
+    },
+    {
+        "category": "Machine Learning",
+        "courses": [
+            {
+                "id": "ml-interview",
+                "title": "Ace ML Interview",
+                "description": "Regression to Transformers",
+                "gradient": "linear-gradient(135deg, #2af598 0%, #009efd 100%)",
+                "tag": "🧠 Career",
+                "author": "@ml_prep"
+            },
+            {
+                "id": "dl-101",
+                "title": "Deep Learning 101",
+                "description": "Neural Nets from scratch",
+                "gradient": "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
+                "tag": "🔥 Popular",
+                "author": "@pytorch_labs"
+            },
+            {
+                "id": "nlp-foundations",
+                "title": "NLP Foundations",
+                "description": "Attention & Transformer models",
+                "gradient": "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
+                "tag": "✍️ Text AI",
+                "author": "@huggingface"
+            }
+        ]
+    },
+    {
+        "category": "GCSE Maths",
+        "courses": [
+            {
+                "id": "gcse-full",
+                "title": "GCSE Maths Full Syllabus",
+                "description": "Algebra, Geometry & Stats",
+                "gradient": "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
+                "tag": "📐 Exam Prep",
+                "author": "@tutor_pro"
+            },
+            {
+                "id": "gcse-hardest",
+                "title": "Hardest GCSE Problems",
+                "description": "Advanced solving techniques",
+                "gradient": "linear-gradient(135deg, #fa709a 0%, #fee140 100%)",
+                "tag": "🏆 Level 9",
+                "author": "@math_elite"
+            },
+            {
+                "id": "geometry-masterclass",
+                "title": "Geometry Masterclass",
+                "description": "Proofs and visual construction",
+                "gradient": "linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)",
+                "tag": "📐 Visual",
+                "author": "@euclid_jr"
+            }
+        ]
+    },
+    {
+        "category": "Quantum Physics",
+        "courses": [
+            {
+                "id": "quantum-mechanics",
+                "title": "Quantum Mechanics",
+                "description": "Wave functions & Schrodinger",
+                "gradient": "linear-gradient(135deg, #20e2ff 0%, #0181fb 100%)",
+                "tag": "⚛️ Essential",
+                "author": "@quantum_lab"
+            },
+            {
+                "id": "particle-physics",
+                "title": "Particle Physics",
+                "description": "Standard model & Bosons",
+                "gradient": "linear-gradient(135deg, #ee9ae5 0%, #5961f9 100%)",
+                "tag": "🌌 Theory",
+                "author": "@cern_prep"
+            },
+            {
+                "id": "general-relativity",
+                "title": "General Relativity",
+                "description": "Space-time curvature & Gravity",
+                "gradient": "linear-gradient(135deg, #0ba360 0%, #3cba92 100%)",
+                "tag": "🌍 Advanced",
+                "author": "@einstein_univ"
+            }
+        ]
+    }
+]
