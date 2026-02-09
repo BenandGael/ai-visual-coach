@@ -103,7 +103,7 @@ function App() {
     }
   }, [userId, refreshHistory]);
 
-  const { isRecording, toggleConversation, stopConversation, sendSyllabus } = useAudio({
+  const { isRecording, toggleConversation, stopConversation, sendSyllabus, captureAndSendFrame } = useAudio({
     updateStatus,
     whiteboardRef,
     sessionId: userId ? (currentBoardId || 'default') : guestSessionId,
@@ -279,6 +279,7 @@ function App() {
         setExploreOpen={setExploreOpen}
         onResourceClick={() => setResourcesModalOpen(true)}
         setHelpOpen={setHelpOpen}
+        captureAndSendFrame={captureAndSendFrame}
       />
 
       {isHelpOpen && (

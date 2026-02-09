@@ -5,7 +5,7 @@ import '../style/help.css';
 
 const VIRTUAL_WIDTH = 1920;
 
-const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick, setHelpOpen }, ref) => {
+const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick, setHelpOpen, captureAndSendFrame }, ref) => {
     const [items, setItems] = useState([{ type: 'canvas', id: 'init', data: null }]);
     const [color, setColor] = useState('#ffffff');
     const [isEraser, setIsEraser] = useState(false);
@@ -144,7 +144,8 @@ const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick,
         },
         clearAll: () => {
             setItems([{ type: 'canvas', id: 'init_' + Date.now(), data: null }]);
-        }
+        },
+        isDrawing: () => whiteboardStateRef.current.drawing
     }));
 
     const handleUndo = useCallback(() => {
@@ -249,13 +250,16 @@ const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick,
                 </button>
             </div>
 
-            <div className="whiteboard-viewport" ref={viewportRef} id="whiteboard-canvas-area">
+            <div className="whiteboard-viewport" ref={viewportRef} id="whiteboard-canvas-area" style={{ display: 'block', position: 'relative' }}>
                 <div
                     className="whiteboard-scaler"
                     style={{
                         transform: `scale(${scale})`,
                         width: `${VIRTUAL_WIDTH}px`,
-                        transformOrigin: 'top center'
+                        transformOrigin: 'top center',
+                        position: 'relative',
+                        left: '50%',
+                        marginLeft: `-${VIRTUAL_WIDTH / 2}px`
                     }}
                 >
                     <div className="whiteboard-main" ref={containerRef}>
@@ -274,6 +278,7 @@ const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick,
                                     isFirst={idx === 0}
                                     prevType={prevItem?.type}
                                     layoutTrigger={items.length}
+                                    captureAndSendFrame={captureAndSendFrame}
                                 />
                             ) : item.type === 'loading' ? (
                                 <LoadingBlock key={item.id} message={item.message} type={item.subType} />
@@ -288,6 +293,7 @@ const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick,
                                     isEraser={isEraser}
                                     stateRef={whiteboardStateRef}
                                     scaleRef={scaleRef}
+                                    captureAndSendFrame={captureAndSendFrame}
                                 />
                             );
                         })}
@@ -300,7 +306,7 @@ const Whiteboard = forwardRef(({ isExploreOpen, setExploreOpen, onResourceClick,
     );
 });
 
-function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef, isOverlay, isLast, isFirst, prevType, layoutTrigger }) {
+const WhiteboardCanvas = React.memo(({ id, initialData, color, isEraser, stateRef, scaleRef, isLast, isFirst, prevType, layoutTrigger, isOverlay = false, captureAndSendFrame }) => {
     const canvasRef = useRef();
     const localUndoStack = useRef([]);
     const MAX_UNDO = 20;
@@ -312,6 +318,27 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
     const prevTypeRef = useRef(prevType);
     const isResizingRef = useRef(false);
     const maxYRef = useRef(0);
+    const pendingUndoDataRef = useRef(null);
+    const versionRef = useRef(0);
+
+    const captureCurrentToPending = useCallback(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const v = ++versionRef.current;
+        // Using setTimeout(0) to ensure it doesn't block the drawing feedback
+        setTimeout(() => {
+            if (canvasRef.current && versionRef.current === v) {
+                pendingUndoDataRef.current = canvasRef.current.toDataURL();
+            }
+        }, 0);
+    }, []);
+
+    const pushToUndo = useCallback(() => {
+        if (pendingUndoDataRef.current) {
+            localUndoStack.current.push(pendingUndoDataRef.current);
+            if (localUndoStack.current.length > MAX_UNDO) localUndoStack.current.shift();
+        }
+    }, [MAX_UNDO]);
 
     const adjustCanvasHeight = useCallback((canvas, minHeight, forceCompact = false, manualMaxY = null) => {
         if (!canvas) return;
@@ -376,8 +403,8 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
             desiredHeight = logicalHeight;
         } else if (currentIsLast) {
             // FRONTIER:
-            // Use 400px buffer if content exists, otherwise just the minH
-            const buffer = 400;
+            // Use 1000px buffer to match proactive expansion threshold
+            const buffer = 1000;
             if (scannedMaxY > 0) {
                 desiredHeight = Math.max(calculatedMinHeight, scannedMaxY + buffer);
             } else {
@@ -408,22 +435,16 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
         if (Math.abs(desiredHeight - logicalHeight) > 2) {
             isResizingRef.current = true;
 
-            // Faster synchronous resize using temporary canvas
-            const tempCanvas = document.createElement('canvas');
-            tempCanvas.width = canvas.width;
-            tempCanvas.height = canvas.height;
-            const tempCtx = tempCanvas.getContext('2d');
-            tempCtx.drawImage(canvas, 0, 0);
+            // Get current image data before resize to prevent flash
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
+            // Resize canvas
             canvas.height = desiredHeight * dpr;
             canvas.style.height = desiredHeight + 'px';
 
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // Restore DPi scale
-            ctx.save();
-            ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset for logical copy
-            ctx.globalCompositeOperation = 'copy';
-            ctx.drawImage(tempCanvas, 0, 0);
-            ctx.restore();
+            // Restore DPR scale and put image data back immediately
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.putImageData(imageData, 0, 0);
 
             isResizingRef.current = false;
         }
@@ -437,9 +458,9 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
         prevTypeRef.current = prevType;
 
         // Automatically adjust height when status changes (e.g. from isLast=true to false)
-        if (canvasRef.current) {
-            // CRITICAL: Do not interfere with resizing if the user is currently drawing on this canvas.
-            // Layout changes (like adding a loading block) can trigger this effect, but we must wait until the user lifts their pen.
+        // CRITICAL: Only the LAST (frontier) canvas should be reactive to these triggers.
+        // Archived canvases are static and do not need to re-scan their pixels.
+        if (canvasRef.current && isLast) {
             if (stateRef.current.drawing && stateRef.current.activeCanvas === canvasRef.current) {
                 return;
             }
@@ -458,15 +479,10 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
             // Use scrollWidth for overlays to ensure full coverage even if overflow exists
             const logicalWidth = isOverlay ? (container.parentElement?.scrollWidth || rect.width) : VIRTUAL_WIDTH;
 
-            // HEIGHT CALCULATION:
-            // - Overlays: Must match parent scrollHeight.
-            // - Main Canvases: detailed 'adjustCanvasHeight' takes priority, but set a large default here to prevent flicker.
             let logicalHeight;
             if (isOverlay) {
                 logicalHeight = container.parentElement?.scrollHeight || rect.height;
             } else {
-                // For main canvases, preserve current height during resize to avoid resetting adjustCanvasHeight work
-                // Fallback to Infinite Frontier logic if not set
                 const currentH = canvas.height / dpr;
                 if (currentH > 100) {
                     logicalHeight = currentH;
@@ -481,10 +497,10 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
             canvas.style.height = logicalHeight + 'px';
             if (isOverlay) {
                 canvas.style.pointerEvents = 'auto'; // Re-enable for the actual canvas
+                canvas.style.touchAction = 'none';   // iPad: Explicitly set for Safari
             }
-            const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext('2d', { desynchronized: true });
             ctx.scale(dpr, dpr);
-            // initialData is restored in the separate initialization useEffect below
         };
         setSize();
 
@@ -528,14 +544,14 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
 
         // adjustCanvasHeight logic moved to useCallback above to be accessible by other effects
 
-        const pushToUndo = () => {
-            localUndoStack.current.push(canvas.toDataURL());
-            if (localUndoStack.current.length > MAX_UNDO) localUndoStack.current.shift();
-        };
-
         const restoreFromUndo = () => {
             if (localUndoStack.current.length === 0) return;
             const data = localUndoStack.current.pop();
+
+            // Invalidate any background captures and update baseline immediately
+            versionRef.current++;
+            pendingUndoDataRef.current = data;
+
             const img = new Image();
             img.onload = () => {
                 const ctx = canvas.getContext('2d');
@@ -568,12 +584,19 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
         stateRef.current.compactActive = () => adjustCanvasHeight(canvas, 0, true);
 
         const myClear = () => {
-            pushToUndo();
+            // Store current state so user can 'undo' the clear
+            localUndoStack.current.push(canvas.toDataURL());
+            if (localUndoStack.current.length > MAX_UNDO) localUndoStack.current.shift();
+
             const ctx = canvas.getContext('2d');
             const dpr = window.devicePixelRatio || 1;
             ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-            maxYRef.current = 0; // Reset tracked max Y
+            maxYRef.current = 0;
             adjustCanvasHeight(canvas, 0);
+
+            // Sync capture of empty state and invalidate any background work
+            versionRef.current++;
+            pendingUndoDataRef.current = canvas.toDataURL();
         };
 
         if (!stateRef.current.allClears) stateRef.current.allClears = new Set();
@@ -582,26 +605,38 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
         const activateCanvas = () => {
             stateRef.current.undoActive = restoreFromUndo;
             stateRef.current.clearActive = myClear;
+            // Ensure touch tracking is initialized in stateRef if not present
+            if (stateRef.current.touchMode === undefined) stateRef.current.touchMode = null;
+            if (stateRef.current.lastTouchY === undefined) stateRef.current.lastTouchY = 0;
         };
 
         const startDrawing = (e) => {
             activateCanvas();
-            pushToUndo();
+            pushToUndo(); // Fast: just pushes pre-captured string
             stateRef.current.drawing = true;
             stateRef.current.activeCanvas = canvas;
             stateRef.current.activeCtx = canvas.getContext('2d');
+
+            // Capture the specific rect of THIS canvas at the start of drawing
+            stateRef.current.activeRect = canvas.getBoundingClientRect();
+
             draw(e);
         };
 
         const stopDrawing = () => {
             if (stateRef.current.drawing && stateRef.current.activeCanvas === canvas) {
                 // When finishing a stroke, perform a height adjustment.
-                // If we were erasing, we MUST do a full pixel scan to find the new true bottom.
                 if (isEraserRef.current) {
                     adjustCanvasHeight(canvas);
                 } else {
                     adjustCanvasHeight(canvas, undefined, false, maxYRef.current);
                 }
+                // Prepare undo for the NEXT stroke
+                captureCurrentToPending();
+
+                // CRITICAL: Proactively trigger a frame capture the moment 
+                // the user finishes a stroke, so the AI sees "this" immediately.
+                if (captureAndSendFrame) captureAndSendFrame();
             }
             stateRef.current.drawing = false;
             if (stateRef.current.activeCtx) stateRef.current.activeCtx.beginPath();
@@ -609,16 +644,25 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
 
         const draw = (e) => {
             if (!stateRef.current.drawing || stateRef.current.activeCanvas !== canvas) return;
-            const rect = canvas.getBoundingClientRect();
+
+            const rect = stateRef.current.activeRect || canvas.getBoundingClientRect();
             const currentScale = scaleRef?.current || 1;
-            // Inverse-scale to convert screen coordinates to virtual coordinates
-            const x = ((e.clientX || (e.touches && e.touches[0].clientX)) - rect.left) / currentScale;
-            const y = ((e.clientY || (e.touches && e.touches[0].clientY)) - rect.top) / currentScale;
+
+            // Get coordinates (handle both Mouse/Pointer and Touch)
+            const clientX = e.clientX ?? (e.touches?.[0]?.clientX);
+            const clientY = e.clientY ?? (e.touches?.[0]?.clientY);
+
+            if (clientX === undefined || clientY === undefined) return;
+
+            // Use logical coordinates mapping
+            const x = (clientX - rect.left) / currentScale;
+            const y = (clientY - rect.top) / currentScale;
 
             const ctx = canvas.getContext('2d');
             const toolIsEraser = isEraserRef.current;
             ctx.lineWidth = toolIsEraser ? 40 : 5;
             ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
             ctx.strokeStyle = toolIsEraser ? 'rgba(0,0,0,1)' : colorRef.current;
             ctx.globalCompositeOperation = toolIsEraser ? 'destination-out' : 'source-over';
 
@@ -627,51 +671,109 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
             ctx.beginPath();
             ctx.moveTo(x, y);
 
-            // Update session max Y
             if (!isEraserRef.current && y > maxYRef.current) {
                 maxYRef.current = y;
             }
 
-            // PROACTIVE EXPANSION:
-            // If the user is drawing near the bottom of the frontier canvas, expand it before they hit the edge.
+            // PROACTIVE EXPANSION
             if (isLastRef.current && !isEraserRef.current) {
                 const dpr = window.devicePixelRatio || 1;
                 const logicalHeight = canvas.height / dpr;
-                if (y > logicalHeight - 150) {
-                    // Expand by 600px chunks to avoid frequent resizing
-                    adjustCanvasHeight(canvas, logicalHeight + 600, false, y);
+                if (y > logicalHeight - 1000) {
+                    adjustCanvasHeight(canvas, logicalHeight + 1200, false, y);
+                    stateRef.current.activeRect = canvas.getBoundingClientRect();
                 }
 
-                // AUTO-SCROLL NUDGE:
-                // If drawing near the bottom of the viewport, scroll down automatically
                 const viewport = canvas.closest('.whiteboard-viewport');
                 if (viewport) {
-                    const rect = viewport.getBoundingClientRect();
-                    const clientY = e.clientY || (e.touches && e.touches[0].clientY);
-                    if (clientY > rect.bottom - 60) {
+                    const vRect = viewport.getBoundingClientRect();
+                    if (clientY > vRect.bottom - 60) {
                         viewport.scrollTop += 15;
                     }
                 }
             }
         };
 
-        canvas.addEventListener('mousedown', startDrawing);
-        canvas.addEventListener('mousemove', draw);
-        window.addEventListener('mouseup', stopDrawing);
-        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); startDrawing(e); }, { passive: false });
-        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); draw(e); }, { passive: false });
-        canvas.addEventListener('touchend', stopDrawing);
+        // Unified Pointer/Touch handling for iPad and Desktop
+        const handlePointerDown = (e) => {
+            if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+                if (e.isPrimary) {
+                    stateRef.current.touchMode = 'draw';
+                    // Stop browser from thinking/deliberating
+                    if (e.cancelable) e.preventDefault();
+                    startDrawing(e);
+                }
+            } else {
+                startDrawing(e);
+            }
+        };
+
+        const handlePointerMove = (e) => {
+            if (stateRef.current.drawing && stateRef.current.activeCanvas === canvas) {
+                draw(e);
+            }
+        };
+
+        const handleTouchStart = (e) => {
+            if (e.touches.length === 1) {
+                stateRef.current.touchMode = 'draw';
+            } else if (e.touches.length === 2) {
+                stateRef.current.touchMode = 'scroll';
+                if (stateRef.current.drawing) stopDrawing();
+                const t1 = e.touches[0];
+                const t2 = e.touches[1];
+                stateRef.current.lastTouchY = (t1.clientY + t2.clientY) / 2;
+                e.preventDefault();
+            }
+        };
+
+        const handleTouchMove = (e) => {
+            if (e.touches.length === 2 && stateRef.current.touchMode === 'scroll') {
+                const t1 = e.touches[0];
+                const t2 = e.touches[1];
+                const currentY = (t1.clientY + t2.clientY) / 2;
+                const deltaY = stateRef.current.lastTouchY - currentY;
+                const viewport = canvas.closest('.whiteboard-viewport');
+                if (viewport) {
+                    viewport.scrollTop += deltaY;
+                }
+                stateRef.current.lastTouchY = currentY;
+                e.preventDefault();
+            } else if (e.touches.length === 1 && stateRef.current.touchMode === 'draw') {
+                e.preventDefault();
+            }
+        };
+
+        const handleTouchEnd = (e) => {
+            if (e.touches.length === 0) {
+                stateRef.current.touchMode = null;
+            }
+        };
+
+        canvas.addEventListener('pointerdown', handlePointerDown);
+        canvas.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', stopDrawing);
+        window.addEventListener('pointercancel', stopDrawing);
+
+        canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+        canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+        canvas.addEventListener('touchend', handleTouchEnd);
 
         return () => {
-            canvas.removeEventListener('mousedown', startDrawing);
-            canvas.removeEventListener('mousemove', draw);
-            window.removeEventListener('mouseup', stopDrawing);
+            canvas.removeEventListener('pointerdown', handlePointerDown);
+            canvas.removeEventListener('pointermove', handlePointerMove);
+            window.removeEventListener('pointerup', stopDrawing);
+            window.removeEventListener('pointercancel', stopDrawing);
+            canvas.removeEventListener('touchstart', handleTouchStart);
+            canvas.removeEventListener('touchmove', handleTouchMove);
+            canvas.removeEventListener('touchend', handleTouchEnd);
+
             if (stateRef.current.allClears) {
                 stateRef.current.allClears.delete(myClear);
             }
             if (resizeObserver) resizeObserver.disconnect();
         };
-    }, [id, stateRef, isOverlay, adjustCanvasHeight]); // Added adjustCanvasHeight to dependencies
+    }, [id, stateRef, isOverlay, adjustCanvasHeight, captureCurrentToPending, pushToUndo]);
 
     // Separated initialization to handle persistent data without re-mounting effect
     useEffect(() => {
@@ -699,15 +801,21 @@ function WhiteboardCanvas({ id, initialData, color, isEraser, stateRef, scaleRef
 
                 // Compact: trim empty space below content
                 adjustCanvasHeight(canvas, 0);
+
+                // Initialize undo for the first time
+                captureCurrentToPending();
             };
             img.src = initialData;
+        } else if (canvasRef.current) {
+            // Initial empty capture if no data
+            captureCurrentToPending();
         }
     }, [id, initialData, isOverlay, adjustCanvasHeight]);
 
     return <canvas ref={canvasRef} className="whiteboard-canvas" style={{ pointerEvents: isOverlay ? 'auto' : undefined }} />;
-}
+});
 
-function VisualBlock({ id, type, data, onDelete, color, isEraser, stateRef, scaleRef }) {
+const VisualBlock = React.memo(({ id, type, data, onDelete, color, isEraser, stateRef, scaleRef, captureAndSendFrame }) => {
     const titles = {
         'video': '🎬 AI Animation',
         'graph': '📈 Interactive Graph',
@@ -782,7 +890,7 @@ function VisualBlock({ id, type, data, onDelete, color, isEraser, stateRef, scal
 
                 {/* Annotation Overlay Canvas - Disabled for interactive graphs and videos */}
                 {type !== 'graph' && type !== 'video' && (
-                    <div className="visual-overlay-container" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 10 }}>
+                    <div className="visual-overlay-canvas">
                         <WhiteboardCanvas
                             id={`overlay_${id}`}
                             color={color}
@@ -790,13 +898,14 @@ function VisualBlock({ id, type, data, onDelete, color, isEraser, stateRef, scal
                             stateRef={stateRef}
                             scaleRef={scaleRef}
                             isOverlay={true}
+                            captureAndSendFrame={captureAndSendFrame}
                         />
                     </div>
                 )}
             </div>
         </div>
     );
-}
+});
 
 function LoadingBlock({ message, type }) {
     return (

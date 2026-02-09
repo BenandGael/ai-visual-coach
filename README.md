@@ -36,33 +36,3 @@ The material synthesizer.
 4. **Visual Aid**: If the student needs a visual boost, the teacher triggers the **Decision Agent**.
 5. **Real-time Generation**: The **Specialist Agents** (Manim, Desmos, etc.) generate the necessary content, which is streamed to the whiteboard.
 
-## 🚀 Getting Started
-
-### Prerequisites
-- **Docker** and **Docker Compose**
-- **Google Gemini API Key** (v1alpha version required)
-
-### Setup
-1.  Create a `.env` file in the root directory:
-    ```bash
-    GEMINI_API_KEY=your_key_here
-    ```
-
-2.  **Run with Docker Compose**:
-    ```bash
-    docker compose up --build -d
-    ```
-
-3.  **Access the Application**:
-    Open [http://localhost](http://localhost) in your browser.
-
-## 🚧 Roadmap
-- **Session Persistence**: Currently, lesson progress and syllabi are stored in-memory (per session). We are moving towards full PostgreSQL persistence for long-term tutoring progress.
-- **Improved Latency**: Optimizing the Manim render pipeline for faster visual feedback.
-- **Interactive Exercises**: Enabling students to solve the extracted questions directly on the board with real-time AI corrections.
-
-## 🔍 Debugging
-To view the backend logs, run:
-```bash
-docker logs backend --tail 100
-```

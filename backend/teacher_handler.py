@@ -94,7 +94,7 @@ def teacher_ws_handler(ws):
 
     # Build automatic activity detection config
     aad_config = types.AutomaticActivityDetection(
-        silence_duration_ms=1000,
+        silence_duration_ms=100,
     )
     # Add sensitivity settings if not default
     if start_sensitivity != 'default':
@@ -187,6 +187,7 @@ def teacher_ws_handler(ws):
                             try:
                                 # Ensure we don't send to a closed session
                                 if not stop_event.is_set():
+                                    # Send directly to session. Strings for text, RealtimeInput for media.
                                     await session.send(input=input_data, end_of_turn=eot)
                             except Exception as e:
                                 print(f"Gemini Sender Error: {e}")
@@ -203,8 +204,7 @@ def teacher_ws_handler(ws):
                                 
                                 # Handle tool calls immediately
                                 if response.tool_call:
-                                    asyncio.create_task(handle_tool_calls(response.tool_call, session))
-                                    # Do not continue; we want to process any accompanying server_content
+                                    await handle_tool_calls(response.tool_call, session)
 
                                 server_content = response.server_content
                                 if server_content:
@@ -236,6 +236,125 @@ def teacher_ws_handler(ws):
                     finally:
                         stop_event.set()
 
+                async def run_visual_generation_task(desc):
+                    try:
+                        # Enhance description with recent user context
+                        history = session_state.get("session_history", [])
+                        # Get last 3 user messages to provide context
+                        user_msgs = [m["content"] for m in history if m["role"] == "user"][-3:]
+                        transcript_context = "\n".join([f"- User: {msg}" for msg in user_msgs])
+                        
+                        enhanced_desc = f"Context from recent user chat:\n{transcript_context}\n\nVisual Request Description: {desc}"
+                        
+                        send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is thinking..."}))
+                        
+                        def process_visuals():
+                            nonlocal decision_agent
+                            context = ""
+                            current_graph_expressions = session_state.get("current_graph_expressions")
+                            if current_graph_expressions:
+                                context = f"\nCURRENT GRAPH STATE (expressions): {json.dumps(current_graph_expressions)}\nIf the user wants to amend it, modify these expressions."
+                            return decision_agent.analyze(enhanced_desc + context, image=session_state.get("last_frame"))
+                        
+                        start_thinking = time.time()
+                        decision = await asyncio.get_event_loop().run_in_executor(None, process_visuals)
+                        thinking_duration = time.time() - start_thinking
+                        print(f"AI Step: Decision/Thinking took {thinking_duration:.2f} seconds")
+                        
+                        # Individual wrappers to catch errors per task
+                        async def run_task(coro_or_func, task_name, msg_type=None, is_func=True):
+                            try:
+                                start_task = time.time()
+                                if is_func:
+                                    result = await asyncio.get_event_loop().run_in_executor(None, coro_or_func)
+                                else:
+                                    result = await coro_or_func
+                                duration = time.time() - start_task
+                                print(f"AI Step: {task_name} took {duration:.2f} seconds")
+                                
+                                if result and msg_type:
+                                    if msg_type == "video":
+                                        send_queue.put_nowait(json.dumps({"type": "video", "url": result}))
+                                    elif msg_type == "graph":
+                                        session_state["current_graph_expressions"] = result
+                                        send_queue.put_nowait(json.dumps({"type": "graph", "data": result}))
+                                    elif msg_type == "text":
+                                        send_queue.put_nowait(json.dumps({"type": "text", "content": result}))
+                                    elif msg_type == "image":
+                                        send_queue.put_nowait(json.dumps({"type": "image", "url": result}))
+                                elif not result and msg_type == "video" and decision.get('animation_needed'):
+                                    send_queue.put_nowait(json.dumps({"type": "failed", "reason": "Manim rendering failed", "subType": "video"}))
+                                
+                                return result
+                            except Exception as e:
+                                print(f"Task error in {task_name}: {e}")
+                                return None
+
+                        tasks = []
+                        # Task 0: Animation (Manim)
+                        if decision.get('animation_needed'):
+                            send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is creating animation...", "subType": "video"}))
+                            def render_manim():
+                                nonlocal manim_agent
+                                # First attempt
+                                code = manim_agent.generate_code(decision.get('animation_script'), image=session_state.get("last_frame"))
+                                url, error = manim_agent.render_video(code)
+                                
+                                # Self-healing retry
+                                if not url and error:
+                                    print(f"Manim: First attempt failed. Retrying with error context: {error[:100]}...")
+                                    send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is fixing animation error...", "subType": "video"}))
+                                    code = manim_agent.generate_code(
+                                        decision.get('animation_script'), 
+                                        image=session_state.get("last_frame"),
+                                        previous_error=error,
+                                        previous_code=code
+                                    )
+                                    url, _ = manim_agent.render_video(code) # Second attempt
+                                
+                                return url
+                            tasks.append(run_task(render_manim, "Animation (Manim)", "video"))
+                        else:
+                            tasks.append(asyncio.sleep(0, result=None))
+
+                        # Task 1: Graph (Desmos)
+                        if decision.get('graph_needed'):
+                            send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is sketching...", "subType": "graph"}))
+                            def generate_graph():
+                                nonlocal desmos_agent
+                                expressions = desmos_agent.generate_graph(decision.get('graph_script'), image=session_state.get("last_frame"))
+                                return {"expressions": expressions, "is_3d": decision.get("graph_is_3d", False)}
+                            tasks.append(run_task(generate_graph, "Graph (Desmos)", "graph"))
+                        else:
+                            tasks.append(asyncio.sleep(0, result=None))
+
+                        # Task 2: Text (LaTeX)
+                        if decision.get('text_needed'):
+                            send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is writing...", "subType": "text"}))
+                            def generate_text():
+                                nonlocal text_agent
+                                return text_agent.generate_response(desc, instruction=decision.get('text_script'), image=session_state.get("last_frame"))
+                            tasks.append(run_task(generate_text, "Text (LaTeX)", "text"))
+                        else:
+                            tasks.append(asyncio.sleep(0, result=None))
+                        
+                        # Task 3: Image (Static)
+                        if decision.get('image_needed'):
+                            send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is drawing...", "subType": "image"}))
+                            def generate_image():
+                                nonlocal image_agent
+                                return image_agent.generate_image(decision.get('image_script'))
+                            tasks.append(run_task(generate_image, "Image (Static)", "image"))
+                        else:
+                            tasks.append(asyncio.sleep(0, result=None))
+
+                        await asyncio.gather(*tasks)
+                    except Exception as e:
+                        print(f"Background visual Task error: {e}")
+                        traceback.print_exc()
+                    finally:
+                        session_state["is_generating"] = False
+
                 async def handle_tool_calls(tool_call, session):
                     try:
                         function_responses = []
@@ -254,157 +373,25 @@ def teacher_ws_handler(ws):
                                     function_responses.append(types.FunctionResponse(
                                         name=call.name,
                                         id=call.id,
-                                        response={"status": "error", "message": "Visual generation already in progress."}
+                                        response={"status": "error", "message": "Visual generation already in progress. Please wait for the current visual to appear."}
                                     ))
                                     continue
                                 
                                 session_state["is_generating"] = True
                                 desc = call.args.get("description")
                                 
-                                # Enhance description with recent user context
-                                history = session_state.get("session_history", [])
-                                # Get last 3 user messages to provide context
-                                user_msgs = [m["content"] for m in history if m["role"] == "user"][-3:]
-                                transcript_context = "\n".join([f"- User: {msg}" for msg in user_msgs])
+                                # Acknowledge immediately to keep the conversation going
+                                function_responses.append(types.FunctionResponse(
+                                    name=call.name,
+                                    id=call.id,
+                                    response={
+                                        "status": "queued", 
+                                        "message": "Generation started. The student expects you to continue talking and explaining while the visual is prepared in the background."
+                                    }
+                                ))
                                 
-                                enhanced_desc = f"Context from recent user chat:\n{transcript_context}\n\nVisual Request Description: {desc}"
-                                
-                                try:
-                                    send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is thinking..."}))
-                                    
-                                    def process_visuals():
-                                        nonlocal decision_agent
-                                        context = ""
-                                        current_graph_expressions = session_state.get("current_graph_expressions")
-                                        if current_graph_expressions:
-                                            context = f"\nCURRENT GRAPH STATE (expressions): {json.dumps(current_graph_expressions)}\nIf the user wants to amend it, modify these expressions."
-                                        return decision_agent.analyze(enhanced_desc + context, image=session_state.get("last_frame"))
-                                    
-                                    start_thinking = time.time()
-                                    decision = await asyncio.get_event_loop().run_in_executor(None, process_visuals)
-                                    thinking_duration = time.time() - start_thinking
-                                    print(f"AI Step: Decision/Thinking took {thinking_duration:.2f} seconds")
-                                    result_data = {"status": "success"}
-
-                                    # Individual wrappers to catch errors per task
-                                    async def run_task(coro_or_func, task_name, msg_type=None, is_func=True):
-                                        try:
-                                            start_task = time.time()
-                                            if is_func:
-                                                result = await asyncio.get_event_loop().run_in_executor(None, coro_or_func)
-                                            else:
-                                                result = await coro_or_func
-                                            duration = time.time() - start_task
-                                            print(f"AI Step: {task_name} took {duration:.2f} seconds")
-                                            
-                                            if result and msg_type:
-                                                if msg_type == "video":
-                                                    send_queue.put_nowait(json.dumps({"type": "video", "url": result}))
-                                                elif msg_type == "graph":
-                                                    session_state["current_graph_expressions"] = result
-                                                    send_queue.put_nowait(json.dumps({"type": "graph", "data": result}))
-                                                elif msg_type == "text":
-                                                    send_queue.put_nowait(json.dumps({"type": "text", "content": result}))
-                                                elif msg_type == "image":
-                                                    send_queue.put_nowait(json.dumps({"type": "image", "url": result}))
-                                            elif not result and msg_type == "video" and decision.get('animation_needed'):
-                                                send_queue.put_nowait(json.dumps({"type": "failed", "reason": "Manim rendering failed", "subType": "video"}))
-                                            
-                                            return result
-                                        except Exception as e:
-                                            print(f"Task error in {task_name}: {e}")
-                                            return None
-
-                                    tasks = []
-                                    # Task 0: Animation (Manim)
-                                    if decision.get('animation_needed'):
-                                        send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is creating animation...", "subType": "video"}))
-                                        def render_manim():
-                                            nonlocal manim_agent
-                                            # First attempt
-                                            code = manim_agent.generate_code(decision.get('animation_script'), image=session_state.get("last_frame"))
-                                            url, error = manim_agent.render_video(code)
-                                            
-                                            # Self-healing retry
-                                            if not url and error:
-                                                print(f"Manim: First attempt failed. Retrying with error context: {error[:100]}...")
-                                                send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is fixing animation error...", "subType": "video"}))
-                                                code = manim_agent.generate_code(
-                                                    decision.get('animation_script'), 
-                                                    image=session_state.get("last_frame"),
-                                                    previous_error=error,
-                                                    previous_code=code
-                                                )
-                                                url, error = manim_agent.render_video(code)
-                                            
-                                            return url
-                                        tasks.append(run_task(render_manim, "Animation (Manim)", "video"))
-                                    else:
-                                        tasks.append(asyncio.sleep(0, result=None))
-
-                                    # Task 1: Graph (Desmos)
-                                    if decision.get('graph_needed'):
-                                        send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is sketching...", "subType": "graph"}))
-                                        def generate_graph():
-                                            nonlocal desmos_agent
-                                            expressions = desmos_agent.generate_graph(decision.get('graph_script'), image=session_state.get("last_frame"))
-                                            return {"expressions": expressions, "is_3d": decision.get("graph_is_3d", False)}
-                                        tasks.append(run_task(generate_graph, "Graph (Desmos)", "graph"))
-                                    else:
-                                        tasks.append(asyncio.sleep(0, result=None))
-
-                                    # Task 2: Text (LaTeX)
-                                    if decision.get('text_needed'):
-                                        send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is writing...", "subType": "text"}))
-                                        def generate_text():
-                                            nonlocal text_agent
-                                            return text_agent.generate_response(desc, instruction=decision.get('text_script'), image=session_state.get("last_frame"))
-                                        tasks.append(run_task(generate_text, "Text (LaTeX)", "text"))
-                                    else:
-                                        tasks.append(asyncio.sleep(0, result=None))
-                                    
-                                    # Task 3: Image (Static)
-                                    if decision.get('image_needed'):
-                                        send_queue.put_nowait(json.dumps({"type": "processing", "message": "Agent is drawing...", "subType": "image"}))
-                                        def generate_image():
-                                            nonlocal image_agent
-                                            return image_agent.generate_image(decision.get('image_script'))
-                                        tasks.append(run_task(generate_image, "Image (Static)", "image"))
-                                    else:
-                                        tasks.append(asyncio.sleep(0, result=None))
-
-                                    results = await asyncio.gather(*tasks)
-                                    video_url, graph_data, text_content, image_data = results
-                                    
-                                    if video_url:
-                                        result_data["animation"] = f"Sent. URL: {video_url}"
-                                    elif decision.get('animation_needed'):
-                                        result_data["animation"] = "Failed to render."
-                                    
-                                    if graph_data:
-                                        result_data["graph_content"] = graph_data
-                                    
-                                    if text_content:
-                                        result_data["whiteboard_text_content"] = text_content
-                                    
-                                    if image_data:
-                                        result_data["image_content"] = "Sent generated image."
-
-                                    function_responses.append(types.FunctionResponse(
-                                        name=call.name,
-                                        id=call.id,
-                                        response=result_data
-                                    ))
-                                    session_state["is_generating"] = False
-                                except Exception as e:
-                                    print(f"Error processing visual tool: {e}")
-                                    traceback.print_exc()
-                                    function_responses.append(types.FunctionResponse(
-                                        name=call.name,
-                                        id=call.id,
-                                        response={"error": str(e)}
-                                    ))
-                                    session_state["is_generating"] = False
+                                # Start the heavy lifting in a background task
+                                asyncio.create_task(run_visual_generation_task(desc))
                         
                         if function_responses:
                             await gemini_send_queue.put((types.LiveClientToolResponse(function_responses=function_responses), True))

@@ -67,46 +67,54 @@ export function useAudio({
         }
     }, []);
 
-    const sendWhiteboardFrame = useCallback(async () => {
+    const captureAndSendFrame = useCallback(async () => {
         if (!isRecordingRef.current || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || isCapturingFrameRef.current) return;
 
-        const viewport = document.querySelector('.whiteboard-viewport');
-        const main = document.querySelector('.whiteboard-main');
-        if (!viewport || !main) return;
+        // CRITICAL: Skip capture if user is currently drawing to prevent lag
+        if (whiteboardRef.current?.isDrawing && whiteboardRef.current.isDrawing()) return;
+
+        const rootElement = document.querySelector('.teacher-layout');
+        if (!rootElement) return;
         isCapturingFrameRef.current = true;
 
         try {
-            // Get current scale from the whiteboard-scaler (it's applied via transform: scale(S))
-            const scaler = document.querySelector('.whiteboard-scaler');
-            const transform = window.getComputedStyle(scaler).transform;
-            let scale = 1;
-            if (transform && transform !== 'none') {
-                const matrix = transform.match(/^matrix\((.+)\)$/);
-                if (matrix) scale = parseFloat(matrix[1].split(', ')[0]);
-            }
-
-            // Calculate current visible rect in virtual (1920px) coordinates
-            const scrollY = viewport.scrollTop;
-            const viewH = viewport.clientHeight;
-
-            // We capture slightly more than the viewport to give context (padding 200px)
-            const captureY = Math.max(0, (scrollY / scale) - 200);
-            const captureH = (viewH / scale) + 400;
-
-            const canvas = await html2canvas(main, {
+            // Capture EXACTLY what the user sees on their screen (Whole App)
+            // scale: 1.0 for performance on iPad
+            const canvas = await html2canvas(rootElement, {
                 backgroundColor: '#1e1f20',
-                scale: 1, // Capture at native logical resolution
+                scale: 1,
                 logging: false,
                 useCORS: true,
                 allowTaint: true,
                 x: 0,
-                y: captureY,
-                width: 1920,
-                height: captureH,
-                scrollX: 0,
-                scrollY: 0,
+                y: 0,
+                width: rootElement.clientWidth,
+                height: rootElement.clientHeight,
+                onclone: (clonedDoc) => {
+                    // Capture current frames from all playing videos in the clone
+                    const originalVideos = rootElement.querySelectorAll('video');
+                    const clonedVideos = clonedDoc.querySelectorAll('video');
+                    originalVideos.forEach((video, i) => {
+                        if (clonedVideos[i]) {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = video.videoWidth;
+                            canvas.height = video.videoHeight;
+                            const ctx = canvas.getContext('2d');
+                            try {
+                                ctx.drawImage(video, 0, 0);
+                                const img = clonedDoc.createElement('img');
+                                img.src = canvas.toDataURL();
+                                img.style.width = '100%';
+                                img.style.height = '100%';
+                                img.style.objectFit = 'contain';
+                                clonedVideos[i].replaceWith(img);
+                            } catch (e) { }
+                        }
+                    });
+                }
             });
 
+            // Gemini Multimodal Live prefers 1280x960 (4:3) or similar
             const frameWidth = 1280;
             const frameHeight = 960;
             const finalCanvas = document.createElement('canvas');
@@ -117,7 +125,7 @@ export function useAudio({
             ctx.fillStyle = '#1e1f20';
             ctx.fillRect(0, 0, frameWidth, frameHeight);
 
-            // Maintain aspect ratio while fitting into 640x480
+            // Center the screenshot in the frame
             const s = Math.min(frameWidth / canvas.width, frameHeight / canvas.height);
             const ox = (frameWidth - canvas.width * s) / 2;
             const oy = (frameHeight - canvas.height * s) / 2;
@@ -130,7 +138,7 @@ export function useAudio({
                 data: base64Data
             }));
         } catch (e) {
-            console.warn("Whiteboard capture failed:", e);
+            console.warn("Screen capture failed:", e);
         } finally {
             isCapturingFrameRef.current = false;
         }
@@ -235,7 +243,9 @@ export function useAudio({
                 const pending = sessionStorage.getItem('pendingSyllabus');
                 if (pending) ws.send(JSON.stringify({ type: 'syllabus_update', content: pending }));
 
-                frameIntervalRef.current = setInterval(sendWhiteboardFrame, 2000);
+                // Send frame every 3 seconds - Reduced frequency for iPad stability
+                // captureAndSendFrame now internally checks if drawing is active
+                frameIntervalRef.current = setInterval(captureAndSendFrame, 3000);
             };
 
             ws.onmessage = (event) => handleServerMessage(event.data);
@@ -246,7 +256,7 @@ export function useAudio({
             updateStatus('Error: ' + err.message);
             stopConversation();
         }
-    }, [sessionId, updateStatus, stopConversation, handleServerMessage, sendWhiteboardFrame, voice, language, startSensitivity, endSensitivity]);
+    }, [sessionId, updateStatus, stopConversation, handleServerMessage, captureAndSendFrame, voice, language, startSensitivity, endSensitivity]);
 
     const toggleConversation = useCallback(() => {
         if (isRecording) {
@@ -265,5 +275,5 @@ export function useAudio({
         }
     }, []);
 
-    return { isRecording, toggleConversation, stopConversation, sendSyllabus };
+    return { isRecording, toggleConversation, stopConversation, sendSyllabus, captureAndSendFrame };
 }

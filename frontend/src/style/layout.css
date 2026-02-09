@@ -34,6 +34,9 @@
     overflow: hidden;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s ease;
     width: 260px;
+    /* iPad: Allow scrolling in sidebar */
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
 }
 
 .interaction-panel.collapsed {

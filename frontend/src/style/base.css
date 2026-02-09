@@ -2,6 +2,16 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    /* Remove 300ms tap delay on iOS */
+    -webkit-tap-highlight-color: transparent;
+}
+
+html {
+    /* iPad: Prevent page bounce/scroll */
+    overflow: hidden;
+    position: fixed;
+    width: 100%;
+    height: 100%;
 }
 
 body {
@@ -9,7 +19,18 @@ body {
     background-color: var(--bg-color);
     color: var(--text-primary);
     height: 100vh;
+    width: 100vw;
     display: flex;
+    overflow: hidden;
+    /* iPad: Prevent page scrolling - only whiteboard viewport scrolls */
+    position: fixed;
+    touch-action: none;
+    overscroll-behavior: none;
+}
+
+#root {
+    width: 100%;
+    height: 100%;
     overflow: hidden;
 }
 

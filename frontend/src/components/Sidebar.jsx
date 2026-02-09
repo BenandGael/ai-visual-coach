@@ -79,7 +79,10 @@ function Sidebar({
 
     return (
         <div className={`interaction-panel ${isCollapsed ? 'collapsed' : ''}`}>
-            <div className="sidebar-header" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: '10px', paddingLeft: '5px', paddingRight: '5px' }}>
+            <div className="sidebar-header" style={{ display: 'flex', justifyContent: isCollapsed ? 'flex-end' : 'space-between', alignItems: 'center', marginBottom: '10px', paddingLeft: '10px', paddingRight: '5px' }}>
+                {!isCollapsed && (
+                    <span style={{ color: '#e3e3e3', fontSize: '1.2rem', fontWeight: 600, letterSpacing: '0.5px' }}>Genoo</span>
+                )}
                 <button
                     className="hamburger-btn"
                     id="hamburger-btn"
